@@ -1,8 +1,10 @@
 #include "overlay.h"
+#include "version.h"
 
 #include <imgui.h>
 
 #include <algorithm>
+#include <array>
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
@@ -133,15 +135,78 @@ void DrawCheckmark(ImDrawList* dl, const ImVec2& origin, float size, ImU32 col, 
     dl->AddLine(p1, p2, col, thickness);
 }
 
-void RenderStealthMinimal(const TelemetrySnapshot& snap, float uiScale, bool alignRight) {
+float ComputeDynamicCeilingMs(const Telemetry& telemetry, size_t windowFrames = 120) {
+    const size_t ringCount = telemetry.GetRingCount();
+    const size_t sampleCount = std::min(ringCount, windowFrames);
+    float peakMs = 0.0f;
+    for (size_t i = 0; i < sampleCount; ++i) {
+        peakMs = std::max(peakMs, telemetry.GetRecentFrameTimeMs(i, sampleCount));
+    }
+    return std::clamp(peakMs * 1.15f, 20.0f, 100.0f);
+}
+
+struct FrametimeMarker {
+    float ms;
+    const char* label;
+};
+
+std::array<FrametimeMarker, 2> SelectFrametimeMarkers(float ceilingMs) {
+    if (ceilingMs <= 25.0f) {
+        return {{ { 8.3f, "8.3ms" }, { 16.6f, "16.6ms" } }};
+    }
+    if (ceilingMs <= 55.0f) {
+        return {{ { 16.6f, "16.6ms" }, { 33.3f, "33.3ms" } }};
+    }
+    return {{ { 33.3f, "33.3ms" }, { 66.7f, "66.7ms" } }};
+}
+
+ImU32 GetFrameBarColor(float ftMs, size_t ringCount, double rollingAvgFrameMs) {
+    if (ringCount >= Telemetry::kHitchMinBaselineFrames && rollingAvgFrameMs > 0.001) {
+        const float hitchCutoff = static_cast<float>(Telemetry::kHitchMultiplier * rollingAvgFrameMs);
+        const float warnCutoff = static_cast<float>(1.5 * rollingAvgFrameMs);
+        if (ftMs > hitchCutoff) {
+            return kColHotPinkFull;
+        }
+        if (ftMs > warnCutoff) {
+            return kColSunsetOrange;
+        }
+    }
+    return kColCyan;
+}
+
+void DrawDashedHLine(
+    ImDrawList* dl,
+    float x0,
+    float x1,
+    float y,
+    ImU32 col,
+    float dashLen,
+    float gapLen,
+    float thickness) {
+    if (x1 <= x0 || dashLen <= 0.0f) {
+        return;
+    }
+    const float step = dashLen + std::max(0.5f, gapLen);
+    for (float x = x0; x < x1; x += step) {
+        const float segEnd = std::min(x + dashLen, x1);
+        dl->AddLine(ImVec2(x, y), ImVec2(segEnd, y), col, thickness);
+    }
+}
+
+void RenderStealthMinimal(
+    const Telemetry& telemetry,
+    const TelemetrySnapshot& snap,
+    const Config& config,
+    float uiScale,
+    HudCorner corner) {
     auto S = [uiScale](float v) { return v * uiScale; };
-    const float fontRegSize = S(kFontRegularSize);
-    const float fontBoldSize = S(kFontBoldSize);
+    const float fontRegSize = S(14.5f);
+    const float fontBoldSize = S(14.5f);
     const float shadowOff = std::max(1.0f, std::round(uiScale));
 
     ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(S(4.0f), S(4.0f)));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(S(1.0f), S(1.0f)));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
 
     const ImGuiWindowFlags flags =
@@ -158,130 +223,186 @@ void RenderStealthMinimal(const TelemetrySnapshot& snap, float uiScale, bool ali
         ImFont* fontBold = g_fontBold ? g_fontBold : ImGui::GetFont();
         ImFont* fontReg = g_fontRegular ? g_fontRegular : ImGui::GetFont();
 
-        char line1[64]{};
-        std::snprintf(
-            line1,
-            sizeof(line1),
-            "%.1f FPS | %.1f ms",
-            snap.instantFps,
-            static_cast<double>(snap.lastFrameMs));
+        char fpsText[32]{};
+        std::snprintf(fpsText, sizeof(fpsText), "%.1f FPS", snap.instantFps);
 
-        char line2[64]{};
-        std::snprintf(
-            line2,
-            sizeof(line2),
-            "1%% %.1f | 0.1%% %.1f",
-            snap.onePctLowFps,
-            snap.pointOnePctLowFps);
+        char msText[32]{};
+        std::snprintf(msText, sizeof(msText), "%.1f ms", static_cast<double>(snap.lastFrameMs));
 
-        char line3[64]{};
-        if (snap.vramValid && snap.vramBudgetMiB > 0.0) {
-            std::snprintf(
-                line3,
-                sizeof(line3),
-                "VRAM %.2f / %.2f GB",
-                snap.vramUsedMiB / 1024.0,
-                snap.vramBudgetMiB / 1024.0);
-        } else {
-            std::snprintf(line3, sizeof(line3), "VRAM N/A");
+        char lowText[32]{};
+        std::snprintf(lowText, sizeof(lowText), "1%%L %.1f", snap.onePctLowFps);
+
+        char hitchText[32]{};
+        std::snprintf(hitchText, sizeof(hitchText), "H: %llu", static_cast<unsigned long long>(snap.hitchCount));
+
+        const char* sepText = "|";
+        const ImVec2 vmSz = CalcTextExtent(fontBold, fontBoldSize, "VM");
+        const ImVec2 sepSz = CalcTextExtent(fontReg, fontRegSize, sepText);
+        const ImVec2 fpsSz = CalcTextExtent(fontBold, fontBoldSize, fpsText);
+        const ImVec2 msSz = CalcTextExtent(fontBold, fontBoldSize, msText);
+        const ImVec2 lowSz = CalcTextExtent(fontBold, fontBoldSize, lowText);
+        const ImVec2 hitchSz = CalcTextExtent(fontReg, fontRegSize, hitchText);
+
+        const bool isRecording = (snap.benchState == BenchmarkState::Recording);
+        const ImVec2 recSz = isRecording ? CalcTextExtent(fontBold, fontRegSize, "REC") : ImVec2(0.0f, 0.0f);
+
+        const float padX = S(12.0f);
+        const float padY = S(5.0f);
+        const float triW = S(8.0f);
+        const float triH = S(6.5f);
+        const float triGap = S(5.0f);
+        const float sepGap = S(7.0f);
+        const float sparkGap = S(6.0f);
+        const float sparkW = S(44.0f);
+        const float sparkH = S(13.0f);
+        const float recDotR = S(3.5f);
+        const float recDotGap = S(5.0f);
+
+        const float lineH = std::max({ fontRegSize, fontBoldSize, sparkH, S(14.0f) });
+        const float pillH = lineH + padY * 2.0f;
+        const float sepTotalW = sepGap * 2.0f + sepSz.x;
+
+        float contentW =
+            triW + triGap + vmSz.x +
+            sepTotalW + fpsSz.x +
+            sepTotalW + msSz.x + sparkGap + sparkW +
+            sepTotalW + lowSz.x +
+            sepTotalW + hitchSz.x;
+        if (isRecording) {
+            contentW += sepTotalW + recDotR * 2.0f + recDotGap + recSz.x;
         }
+        const float pillW = contentW + padX * 2.0f;
 
-        const ImVec2 sz1 = CalcTextExtent(fontBold, fontBoldSize, line1);
-        const ImVec2 sz2 = CalcTextExtent(fontReg, fontRegSize, line2);
-        const ImVec2 sz3 = CalcTextExtent(fontReg, fontRegSize, line3);
-
-        float recBadgeW = 0.0f;
-        if (snap.benchState == BenchmarkState::Recording) {
-            recBadgeW = S(54.0f);
-        }
         const bool showCornerFlash = IsCornerFlashActive();
-        const ImVec2 cornerSz = showCornerFlash
-            ? CalcTextExtent(fontReg, fontRegSize, g_cornerFlashText.c_str())
+        const float flashFontSize = S(13.0f);
+        const float flashGap = S(4.0f);
+        const ImVec2 flashSz = showCornerFlash
+            ? CalcTextExtent(fontReg, flashFontSize, g_cornerFlashText.c_str())
             : ImVec2(0.0f, 0.0f);
-        const float boxW = std::max({ sz1.x + recBadgeW, sz2.x, sz3.x, cornerSz.x }) + S(4.0f);
-        const float boxH = fontBoldSize + fontRegSize * 2.0f + S(10.0f) +
-            (showCornerFlash ? (fontRegSize + S(3.0f)) : 0.0f);
+
+        const float totalW = std::max(pillW, flashSz.x);
+        const float totalH = pillH + (showCornerFlash ? (flashGap + flashSz.y) : 0.0f);
 
         const ImVec2 origin = ImGui::GetCursorScreenPos();
-        ImGui::Dummy(ImVec2(boxW, boxH));
+        ImGui::Dummy(ImVec2(totalW, totalH));
+
+        const bool alignRight = (corner == HudCorner::TopRight || corner == HudCorner::BottomRight);
+        const bool alignBottom = (corner == HudCorner::BottomLeft || corner == HudCorner::BottomRight);
+
+        const float pillX = alignRight ? (origin.x + totalW - pillW) : origin.x;
+        const float pillY = (alignBottom && showCornerFlash)
+            ? (origin.y + flashSz.y + flashGap)
+            : origin.y;
 
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        const float leftX = origin.x;
-        const float rightX = origin.x + boxW;
-        float y = origin.y;
+        const int bgAlpha = std::clamp(static_cast<int>(std::lround(config.hudOpacity * 255.0f)), 38, 255);
+        const ImU32 pillBg = IM_COL32(18, 18, 28, bgAlpha);
+        const ImU32 pillBorder = IM_COL32(255, 255, 255, 31);
+        const ImU32 sepCol = IM_COL32(120, 128, 148, 165);
+        const ImU32 whiteCol = IM_COL32(255, 255, 255, 255);
+        const ImU32 mutedGrayCol = IM_COL32(150, 155, 175, 255);
 
-        if (alignRight) {
-            // Line 1: optional red REC dot + FPS | ms
-            DrawRightAlignedText(dl, fontBold, fontBoldSize, rightX, y, kColCyan, line1, true, shadowOff);
-            if (snap.benchState == BenchmarkState::Recording) {
-                const float pulse = 0.55f + 0.45f * static_cast<float>(std::sin(ImGui::GetTime() * 8.0));
-                const ImU32 recCol = IM_COL32(255, 46, 99, static_cast<int>(pulse * 255.0f));
-                const float recRightX = rightX - sz1.x - S(8.0f);
-                const ImVec2 recSz = CalcTextExtent(fontReg, fontRegSize, "REC");
-                DrawShadowText(dl, fontReg, fontRegSize, ImVec2(recRightX - recSz.x, y + S(1.0f)), recCol, "REC", shadowOff);
-                dl->AddCircleFilled(ImVec2(recRightX - recSz.x - S(8.0f), y + fontBoldSize * 0.5f), S(4.0f), recCol);
-            }
-            y += fontBoldSize + S(4.0f);
+        const float radius = pillH * 0.5f;
+        const ImVec2 pillMin(pillX, pillY);
+        const ImVec2 pillMax(pillX + pillW, pillY + pillH);
+        dl->AddRectFilled(pillMin, pillMax, pillBg, radius);
+        dl->AddRect(pillMin, pillMax, pillBorder, radius, 0, S(1.0f));
 
-            // Line 2: 1% | 0.1%
-            DrawRightAlignedText(dl, fontReg, fontRegSize, rightX, y, kColSoftWhite, line2, true, shadowOff);
-            y += fontRegSize + S(3.0f);
+        const float midY = pillY + pillH * 0.5f;
+        const float textY = midY - fontRegSize * 0.5f;
+        const float boldY = midY - fontBoldSize * 0.5f;
 
-            // Line 3: VRAM GB
-            ImU32 vramCol = kColSoftWhite;
-            if (snap.vramValid && snap.vramBudgetMiB > 0.0) {
-                const double ratio = snap.vramUsedMiB / snap.vramBudgetMiB;
-                if (ratio > 1.0) {
-                    vramCol = kColCrimsonPink;
-                } else if (ratio > 0.85) {
-                    vramCol = kColSunsetOrange;
-                }
-            }
-            DrawRightAlignedText(dl, fontReg, fontRegSize, rightX, y, vramCol, line3, true, shadowOff);
-            if (showCornerFlash) {
-                y += fontRegSize + S(3.0f);
-                DrawRightAlignedText(
-                    dl,
-                    fontReg,
-                    fontRegSize,
-                    rightX,
-                    y,
-                    kColSunsetGold,
-                    g_cornerFlashText.c_str(),
-                    true,
-                    shadowOff);
-            }
-        } else {
-            // Line 1: FPS | ms + optional red REC dot
-            DrawShadowText(dl, fontBold, fontBoldSize, ImVec2(leftX, y), kColCyan, line1, shadowOff);
-            if (snap.benchState == BenchmarkState::Recording) {
-                const float pulse = 0.55f + 0.45f * static_cast<float>(std::sin(ImGui::GetTime() * 8.0));
-                const ImU32 recCol = IM_COL32(255, 46, 99, static_cast<int>(pulse * 255.0f));
-                const float dotX = leftX + sz1.x + S(12.0f);
-                dl->AddCircleFilled(ImVec2(dotX, y + fontBoldSize * 0.5f), S(4.0f), recCol);
-                DrawShadowText(dl, fontReg, fontRegSize, ImVec2(dotX + S(8.0f), y + S(1.0f)), recCol, "REC", shadowOff);
-            }
-            y += fontBoldSize + S(4.0f);
+        float cx = pillX + padX;
 
-            // Line 2: 1% | 0.1%
-            DrawShadowText(dl, fontReg, fontRegSize, ImVec2(leftX, y), kColSoftWhite, line2, shadowOff);
-            y += fontRegSize + S(3.0f);
+        // Downward-pointing triangle emblem
+        const ImVec2 t0(cx, midY - triH * 0.5f);
+        const ImVec2 t1(cx + triW, midY - triH * 0.5f);
+        const ImVec2 t2(cx + triW * 0.5f, midY + triH * 0.5f);
+        dl->AddTriangleFilled(t0, t1, t2, kColHotPinkFull);
+        cx += triW + triGap;
 
-            // Line 3: VRAM GB
-            ImU32 vramCol = kColSoftWhite;
-            if (snap.vramValid && snap.vramBudgetMiB > 0.0) {
-                const double ratio = snap.vramUsedMiB / snap.vramBudgetMiB;
-                if (ratio > 1.0) {
-                    vramCol = kColCrimsonPink;
-                } else if (ratio > 0.85) {
-                    vramCol = kColSunsetOrange;
-                }
-            }
-            DrawShadowText(dl, fontReg, fontRegSize, ImVec2(leftX, y), vramCol, line3, shadowOff);
-            if (showCornerFlash) {
-                y += fontRegSize + S(3.0f);
-                DrawShadowText(dl, fontReg, fontRegSize, ImVec2(leftX, y), kColSunsetGold, g_cornerFlashText.c_str(), shadowOff);
-            }
+        // VM
+        dl->AddText(fontBold, fontBoldSize, ImVec2(cx, boldY), whiteCol, "VM");
+        cx += vmSz.x;
+
+        auto drawSep = [&]() {
+            cx += sepGap;
+            dl->AddText(fontReg, fontRegSize, ImVec2(cx, textY), sepCol, sepText);
+            cx += sepSz.x + sepGap;
+        };
+
+        // | <FPS> FPS
+        drawSep();
+        dl->AddText(fontBold, fontBoldSize, ImVec2(cx, boldY), kColCyan, fpsText);
+        cx += fpsSz.x;
+
+        // | <FRAME_MS> ms [MINI_SPARKLINE]
+        drawSep();
+        dl->AddText(fontBold, fontBoldSize, ImVec2(cx, boldY), kColCyan, msText);
+        cx += msSz.x + sparkGap;
+
+        constexpr size_t kMiniFrames = 20;
+        const size_t ringCount = telemetry.GetRingCount();
+        const size_t sampleCount = std::min(ringCount, kMiniFrames);
+        const float ceilingMs = ComputeDynamicCeilingMs(telemetry, 120);
+        const float sparkTop = midY - sparkH * 0.5f;
+        const float sparkBottom = sparkTop + sparkH;
+        const float slotW = sparkW / static_cast<float>(kMiniFrames);
+        const float barW = std::max(S(1.0f), slotW - S(0.6f));
+        const size_t startSlot = kMiniFrames - sampleCount;
+
+        for (size_t i = 0; i < sampleCount; ++i) {
+            const float ftMs = telemetry.GetRecentFrameTimeMs(i, sampleCount);
+            const float norm = std::clamp(ftMs / ceilingMs, 0.05f, 1.0f);
+            const float barH = std::max(S(1.5f), norm * sparkH);
+            const float bx0 = cx + static_cast<float>(startSlot + i) * slotW;
+            const float bx1 = bx0 + barW;
+            const float by0 = sparkBottom - barH;
+            const ImU32 barCol = GetFrameBarColor(ftMs, ringCount, snap.rollingAvgFrameMs);
+            dl->AddRectFilled(ImVec2(bx0, by0), ImVec2(bx1, sparkBottom), barCol);
+        }
+        cx += sparkW;
+
+        // | 1%L <1_LOW>
+        drawSep();
+        dl->AddText(fontBold, fontBoldSize, ImVec2(cx, boldY), kColCyan, lowText);
+        cx += lowSz.x;
+
+        // | H: <HITCH_COUNT>
+        drawSep();
+        dl->AddText(
+            fontReg,
+            fontRegSize,
+            ImVec2(cx, textY),
+            snap.hitchCount > 0 ? kColHotPinkFull : mutedGrayCol,
+            hitchText);
+        cx += hitchSz.x;
+
+        // Optional | ● REC indicator during active recording
+        if (isRecording) {
+            drawSep();
+            const float pulse = 0.55f + 0.45f * static_cast<float>(std::sin(ImGui::GetTime() * 8.0));
+            const ImU32 recCol = IM_COL32(255, 46, 99, static_cast<int>(pulse * 255.0f));
+            dl->AddCircleFilled(ImVec2(cx + recDotR, midY), recDotR, recCol);
+            cx += recDotR * 2.0f + recDotGap;
+            dl->AddText(fontBold, fontRegSize, ImVec2(cx, textY), recCol, "REC");
+        }
+
+        if (showCornerFlash) {
+            const float flashY = alignBottom
+                ? origin.y
+                : (pillY + pillH + flashGap);
+            const float flashX = alignRight
+                ? (origin.x + totalW - flashSz.x)
+                : origin.x;
+            DrawShadowText(
+                dl,
+                fontReg,
+                flashFontSize,
+                ImVec2(flashX, flashY),
+                kColSunsetGold,
+                g_cornerFlashText.c_str(),
+                shadowOff);
         }
     }
     ImGui::End();
@@ -387,14 +508,15 @@ void RenderFullOutrunDeck(
         dl->AddText(fontBold, fontBoldSize, ImVec2(brandX, winPos.y + S(6.0f)), kColTitleWhite, "VICEMON");
         const ImVec2 brandSz = CalcTextExtent(fontBold, fontBoldSize, "VICEMON");
         const float subX = brandX + brandSz.x + S(4.0f);
+        const char* subtitleText = "// VICE TELEMETRY v" VICEMON_VERSION_STRING;
         dl->AddText(
             fontReg,
             fontRegSize,
             ImVec2(subX, winPos.y + S(7.5f)),
             kColSubtitle,
-            "// VICE TELEMETRY");
+            subtitleText);
 #if VICEMON_ENABLE_WAYPOINTS
-        const ImVec2 subSz = CalcTextExtent(fontReg, fontRegSize, "// VICE TELEMETRY");
+        const ImVec2 subSz = CalcTextExtent(fontReg, fontRegSize, subtitleText);
 
         // Compact Scene status pill next to title
         char sceneTag[48]{};
@@ -529,17 +651,25 @@ void RenderFullOutrunDeck(
         constexpr size_t kHistWindow = 120;
         const size_t ringCount = telemetry.GetRingCount();
         const size_t sampleCount = std::min(ringCount, kHistWindow);
-        float peakMs = 33.3f;
-        for (size_t i = 0; i < sampleCount; ++i) {
-            peakMs = std::max(peakMs, telemetry.GetRecentFrameTimeMs(i, sampleCount));
-        }
-        const float scaleMax = std::clamp(std::max(50.0f, peakMs * 1.15f), 50.0f, 120.0f);
+        const float ceilingMs = ComputeDynamicCeilingMs(telemetry, kHistWindow);
+        const std::array<FrametimeMarker, 2> markers = SelectFrametimeMarkers(ceilingMs);
+        const float plotInnerH = histH - S(4.0f);
 
-        // Subtle horizontal 16.67ms & 33.33ms reference guides
-        const float ref16Y = histMax.y - (16.67f / scaleMax) * (histH - S(4.0f)) - S(2.0f);
-        const float ref33Y = histMax.y - (33.33f / scaleMax) * (histH - S(4.0f)) - S(2.0f);
-        dl->AddLine(ImVec2(histMin.x + S(1.0f), ref16Y), ImVec2(histMax.x - S(1.0f), ref16Y), IM_COL32(0, 245, 212, 30), S(1.0f));
-        dl->AddLine(ImVec2(histMin.x + S(1.0f), ref33Y), ImVec2(histMax.x - S(1.0f), ref33Y), IM_COL32(255, 158, 0, 38), S(1.0f));
+        // Subtle dashed horizontal threshold lines behind the bars
+        constexpr ImU32 kColRefDash = IM_COL32(180, 180, 200, 56);
+        constexpr ImU32 kColRefLabel = IM_COL32(175, 168, 196, 195);
+        for (const FrametimeMarker& marker : markers) {
+            const float refY = histMax.y - S(2.0f) - (marker.ms / ceilingMs) * plotInnerH;
+            DrawDashedHLine(
+                dl,
+                histMin.x + S(1.0f),
+                histMax.x - S(1.0f),
+                refY,
+                kColRefDash,
+                S(4.0f),
+                S(3.0f),
+                S(1.0f));
+        }
 
         const float plotLeft = histMin.x + S(2.0f);
         const float plotW = innerW - S(4.0f);
@@ -549,24 +679,34 @@ void RenderFullOutrunDeck(
 
         for (size_t i = 0; i < sampleCount; ++i) {
             const float ftMs = telemetry.GetRecentFrameTimeMs(i, sampleCount);
-            const float norm = std::clamp(ftMs / scaleMax, 0.04f, 1.0f);
-            const float barH = std::max(S(2.0f), norm * (histH - S(4.0f)));
+            const float norm = std::clamp(ftMs / ceilingMs, 0.04f, 1.0f);
+            const float barH = std::max(S(2.0f), norm * plotInnerH);
             const float bx0 = plotLeft + static_cast<float>(startSlot + i) * slotW;
             const float bx1 = bx0 + barW;
             const float by1 = histMax.y - S(2.0f);
             const float by0 = by1 - barH;
 
-            ImU32 barCol = kColCyan;
-            if (ringCount >= Telemetry::kHitchMinBaselineFrames && snap.rollingAvgFrameMs > 0.001) {
-                const float hitchCutoff = static_cast<float>(Telemetry::kHitchMultiplier * snap.rollingAvgFrameMs);
-                const float warnCutoff = static_cast<float>(1.5 * snap.rollingAvgFrameMs);
-                if (ftMs > hitchCutoff) {
-                    barCol = kColHotPinkFull;
-                } else if (ftMs > warnCutoff) {
-                    barCol = kColSunsetOrange;
-                }
-            }
+            const ImU32 barCol = GetFrameBarColor(ftMs, ringCount, snap.rollingAvgFrameMs);
             dl->AddRectFilled(ImVec2(bx0, by0), ImVec2(bx1, by1), barCol);
+        }
+
+        // Left-aligned monospace scale labels just above/on each dashed line
+        const float labelFontSize = S(10.5f);
+        const float labelShadow = std::max(1.0f, std::round(uiScale));
+        for (const FrametimeMarker& marker : markers) {
+            const float refY = histMax.y - S(2.0f) - (marker.ms / ceilingMs) * plotInnerH;
+            const float labelY = std::clamp(
+                refY - labelFontSize - S(1.0f),
+                histMin.y + S(1.0f),
+                histMax.y - labelFontSize - S(1.0f));
+            DrawShadowText(
+                dl,
+                fontReg,
+                labelFontSize,
+                ImVec2(histMin.x + S(4.0f), labelY),
+                kColRefLabel,
+                marker.label,
+                labelShadow);
         }
 
         // 4. Local VRAM bar
@@ -797,8 +937,7 @@ void RenderOverlay(
 
     const TelemetrySnapshot snap = telemetry.GetSnapshot();
     if (mode == HudMode::Minimal) {
-        const bool alignRight = (config.hudCorner == HudCorner::TopRight || config.hudCorner == HudCorner::BottomRight);
-        RenderStealthMinimal(snap, uiScale, alignRight);
+        RenderStealthMinimal(telemetry, snap, config, uiScale, config.hudCorner);
         return;
     }
 

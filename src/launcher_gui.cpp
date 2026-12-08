@@ -3,6 +3,7 @@
 #include "config.h"
 #include "launcher_core.h"
 #include "reports.h"
+#include "version.h"
 
 #include <imgui.h>
 #include <imgui_impl_dx11.h>
@@ -1144,7 +1145,7 @@ int RunLauncherGui(
     HWND hwnd = CreateWindowExW(
         0,
         wc.lpszClassName,
-        L"ViceMon",
+        L"ViceMon v" VICEMON_VERSION_WSTRING,
         style,
         posX,
         posY,
@@ -1467,6 +1468,10 @@ int RunLauncherGui(
             ImGui::PushFont(fontBold, 17.0f);
             ImGui::TextColored(ImVec4(1.0f, 0.94f, 0.98f, 1.0f), "VICEMON");
             ImGui::PopFont();
+            ImGui::SameLine(0.0f, 6.0f);
+            ImGui::SetCursorPosY(headerTopY + (28.0f - ImGui::GetFrameHeight()) * 0.5f);
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(colLavender, "v" VICEMON_VERSION_STRING);
 
             const bool anyInjected = std::any_of(
                 processes.begin(),

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(ViceMon LANGUAGES C CXX)
+project(ViceMon VERSION 1.0.1 LANGUAGES C CXX)
 
 option(VICEMON_ENABLE_WAYPOINTS "Enable experimental AOB scene/waypoint subsystem" OFF)
 
@@ -66,6 +66,8 @@ add_library(ViceMon SHARED
     src/dxgi_hook.cpp
     src/exporter.h
     src/exporter.cpp
+    src/version.h
+    assets/vicemon_asi.rc
 )
 
 if(VICEMON_ENABLE_WAYPOINTS)
@@ -111,6 +113,7 @@ add_executable(ViceMonLauncher WIN32
     src/reports.cpp
     src/config.h
     src/config.cpp
+    src/version.h
     assets/vicemon.rc
 )
 
