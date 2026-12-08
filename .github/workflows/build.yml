@@ -1,0 +1,51 @@
+name: Build Release (x64)
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-win64:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake (x64)
+        run: cmake -B build -A x64
+
+      - name: Build Release
+        run: cmake --build build --config Release --parallel
+
+      - name: Compute SHA-256 hashes
+        shell: pwsh
+        run: |
+          $asi = Get-FileHash "build/Release/ViceMon.asi" -Algorithm SHA256
+          $launcher = Get-FileHash "build/Release/ViceMonLauncher.exe" -Algorithm SHA256
+          Write-Host ("ViceMon.asi SHA256:         " + $asi.Hash.ToLowerInvariant())
+          Write-Host ("ViceMonLauncher.exe SHA256: " + $launcher.Hash.ToLowerInvariant())
+          @(
+            ($asi.Hash.ToLowerInvariant() + "  ViceMon.asi"),
+            ($launcher.Hash.ToLowerInvariant() + "  ViceMonLauncher.exe")
+          ) | Set-Content -Path "build/Release/SHA256SUMS.txt" -Encoding utf8
+
+      - name: Upload Release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ViceMon-win64-Release
+          path: |
+            build/Release/ViceMon.asi
+            build/Release/ViceMonLauncher.exe
+            build/Release/SHA256SUMS.txt
+          if-no-files-found: error

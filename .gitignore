@@ -1,0 +1,21 @@
+build/
+out/
+release_pkg/
+.vs/
+*.zip
+SHA256SUMS.txt
+github screenshots/
+ViceMon/
+ViceMon.ini
+*.obj
+*.pdb
+*.ilk
+*.idb
+*.tlog
+*.log
+*.user
+*.suo
+CMakeUserPresets.json
+__pycache__/
+*.pyc
+
