@@ -1,92 +1,65 @@
-name: Build Release (x64)
+name: build
 
 on:
   push:
-    branches:
-      - main
-    tags:
-      - "v*"
+    branches: ["**"]
+    tags: ["v*"]
   pull_request:
-    branches:
-      - main
-  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: write  # gh release create on v* tags
+  id-token: write
+  attestations: write
 
 jobs:
-  build-win64:
+  build:
     runs-on: windows-latest
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Configure CMake (x64)
+      - name: Configure
         run: cmake -B build -A x64
 
-      - name: Build Release
+      - name: Build (Release x64, /W4 /permissive-, warnings are errors)
         run: cmake --build build --config Release --parallel
 
-      - name: Package release archive (tag builds)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Self-tests
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Package
         shell: pwsh
         run: |
-          $stage = "build/Release/pkg"
-          New-Item -ItemType Directory -Force -Path $stage | Out-Null
-          Copy-Item "build/Release/ViceMon.asi", "build/Release/ViceMonLauncher.exe", "README.md", "LICENSE" -Destination $stage
-          Compress-Archive -Path "$stage/*" -DestinationPath "build/Release/ViceMon-${{ github.ref_name }}-win64.zip" -Force
+          if ("${{ github.ref_type }}" -eq "tag") { ./package_release.ps1 -Version "${{ github.ref_name }}" }
+          else { ./package_release.ps1 }
 
-      - name: Compute SHA-256 hashes
-        shell: pwsh
-        run: |
-          $asi = Get-FileHash "build/Release/ViceMon.asi" -Algorithm SHA256
-          $launcher = Get-FileHash "build/Release/ViceMonLauncher.exe" -Algorithm SHA256
-          Write-Host ("ViceMon.asi SHA256:         " + $asi.Hash.ToLowerInvariant())
-          Write-Host ("ViceMonLauncher.exe SHA256: " + $launcher.Hash.ToLowerInvariant())
-          $lines = @(
-            ($asi.Hash.ToLowerInvariant() + "  ViceMon.asi"),
-            ($launcher.Hash.ToLowerInvariant() + "  ViceMonLauncher.exe")
-          )
-          $zipPath = "build/Release/ViceMon-${{ github.ref_name }}-win64.zip"
-          if (Test-Path $zipPath) {
-            $zip = Get-FileHash $zipPath -Algorithm SHA256
-            Write-Host ("Zip SHA256:                 " + $zip.Hash.ToLowerInvariant())
-            $lines += ($zip.Hash.ToLowerInvariant() + "  ViceMon-${{ github.ref_name }}-win64.zip")
-          }
-          $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-          [System.IO.File]::WriteAllText(
-            (Join-Path (Resolve-Path "build/Release").Path "SHA256SUMS.txt"),
-            (($lines -join "`n") + "`n"),
-            $utf8NoBom
-          )
-
-      - name: Upload Release artifacts
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: ViceMon-win64-Release
+          name: ViceMon-${{ github.sha }}
           path: |
-            build/Release/ViceMon.asi
-            build/Release/ViceMonLauncher.exe
-            build/Release/SHA256SUMS.txt
-          if-no-files-found: error
+            dist/*.zip
+            dist/SHA256SUMS.txt
 
-      - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: pwsh
+      - name: Attest build provenance
+        if: github.event.repository.private == false
+        continue-on-error: true
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/*.zip
+            build/Release/ViceMon.asi
+
+      - name: Publish release
+        if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: pwsh
         run: |
           $tag = "${{ github.ref_name }}"
-          $files = @(
-            "build/Release/ViceMon.asi",
-            "build/Release/ViceMonLauncher.exe",
-            "build/Release/ViceMon-$tag-win64.zip",
-            "build/Release/SHA256SUMS.txt"
-          )
-          gh release view $tag --repo "${{ github.repository }}" *> $null
+          # Idempotent: skip when a release for this tag already exists (e.g. published manually).
+          gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag @files --repo "${{ github.repository }}" --clobber
-          } else {
-            gh release create $tag @files --repo "${{ github.repository }}" --title "ViceMon $tag" --generate-notes
+            Write-Host "Release $tag already exists; skipping creation."
+            exit 0
           }
+          gh release create $tag (Get-ChildItem dist/*.zip).FullName dist/SHA256SUMS.txt `
+            --title "ViceMon $tag" --generate-notes

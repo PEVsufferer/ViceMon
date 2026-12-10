@@ -814,22 +814,14 @@ void Install(HMODULE hModule) {
     g_hooksInstalled.store(true, std::memory_order_release);
 }
 
-void Shutdown() {
+void ShutdownForProcessExit() {
+    // Called from DLL_PROCESS_DETACH under the loader lock. The module is pinned, so this
+    // only happens at process exit: never wait on GPU fences or release D3D12/ImGui
+    // objects here (the OS reclaims them); just stop the hooks.
     g_shuttingDown.store(true, std::memory_order_release);
-
-    if (g_hooksInstalled.load(std::memory_order_acquire)) {
+    if (g_hooksInstalled.exchange(false, std::memory_order_acq_rel)) {
         MH_DisableHook(MH_ALL_HOOKS);
-        MH_RemoveHook(MH_ALL_HOOKS);
-        MH_Uninitialize();
-        g_hooksInstalled.store(false, std::memory_order_release);
     }
-
-    {
-        std::lock_guard<std::mutex> lock(g_renderMutex);
-        CleanupRenderState();
-    }
-
-    g_telemetry.Shutdown();
 }
 
 } // namespace fb::DxgiHook

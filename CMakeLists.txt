@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(ViceMon VERSION 1.0.1 LANGUAGES C CXX)
+project(ViceMon VERSION 1.1.0 LANGUAGES C CXX)
 
 option(VICEMON_ENABLE_WAYPOINTS "Enable experimental AOB scene/waypoint subsystem" OFF)
 
@@ -49,11 +49,6 @@ add_library(imgui_dx12 STATIC
 )
 target_link_libraries(imgui_dx12 PUBLIC imgui_core)
 
-add_library(imgui_dx11 STATIC
-    "${imgui_SOURCE_DIR}/backends/imgui_impl_dx11.cpp"
-)
-target_link_libraries(imgui_dx11 PUBLIC imgui_core)
-
 add_library(ViceMon SHARED
     src/dllmain.cpp
     src/config.h
@@ -83,6 +78,8 @@ set_target_properties(ViceMon PROPERTIES
     SUFFIX ".asi"
 )
 
+target_include_directories(ViceMon PRIVATE third_party/vise)
+
 target_compile_definitions(ViceMon PRIVATE
     WIN32_LEAN_AND_MEAN
     NOMINMAX
@@ -92,7 +89,9 @@ target_compile_definitions(ViceMon PRIVATE
 )
 
 if(MSVC)
-    target_compile_options(ViceMon PRIVATE /W4 /permissive- /EHsc)
+    target_compile_options(ViceMon PRIVATE /W4 /WX /permissive- /EHsc)
+    # Loaded at process start: don't pull Direct3D in before the host does.
+    target_link_options(ViceMon PRIVATE /DELAYLOAD:d3d12.dll /DELAYLOAD:dxgi.dll)
 endif()
 
 target_link_libraries(ViceMon PRIVATE
@@ -102,43 +101,14 @@ target_link_libraries(ViceMon PRIVATE
     dxgi.lib
     dxguid.lib
     advapi32.lib
+    delayimp.lib
 )
 
-add_executable(ViceMonLauncher WIN32
-    src/launcher_main.cpp
-    src/launcher_core.h
-    src/launcher_gui.h
-    src/launcher_gui.cpp
-    src/reports.h
-    src/reports.cpp
-    src/config.h
-    src/config.cpp
-    src/version.h
-    assets/vicemon.rc
-)
-
-target_compile_definitions(ViceMonLauncher PRIVATE
-    WIN32_LEAN_AND_MEAN
-    NOMINMAX
-    UNICODE
-    _UNICODE
-    VICEMON_ENABLE_WAYPOINTS=$<BOOL:${VICEMON_ENABLE_WAYPOINTS}>
-)
-
+enable_testing()
+add_executable(asi_load_test tests/asi_load_test.cpp)
+target_include_directories(asi_load_test PRIVATE third_party/vise)
 if(MSVC)
-    target_compile_options(ViceMonLauncher PRIVATE /W4 /permissive- /EHsc)
+    target_compile_options(asi_load_test PRIVATE /W4 /WX /permissive- /EHsc)
 endif()
-
-target_link_libraries(ViceMonLauncher PRIVATE
-    imgui_dx11
-    d3d11.lib
-    dxgi.lib
-    windowscodecs.lib
-    ole32.lib
-    comdlg32.lib
-    shell32.lib
-    user32.lib
-    gdi32.lib
-    dwmapi.lib
-    advapi32.lib
-)
+add_dependencies(asi_load_test ViceMon)
+add_test(NAME asi_load COMMAND asi_load_test $<TARGET_FILE:ViceMon>)

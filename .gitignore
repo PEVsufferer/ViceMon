@@ -19,3 +19,4 @@ CMakeUserPresets.json
 __pycache__/
 *.pyc
 
+dist/

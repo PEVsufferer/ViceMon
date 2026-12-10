@@ -5,6 +5,6 @@
 namespace fb::DxgiHook {
 
 void Install(HMODULE hModule);
-void Shutdown();
+void ShutdownForProcessExit();
 
 } // namespace fb::DxgiHook

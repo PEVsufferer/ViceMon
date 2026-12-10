@@ -55,9 +55,6 @@ struct Config {
     bool enableFlythrough = true;
 #endif
 
-    // Launcher preferences
-    std::vector<std::wstring> recentTargets;
-    bool autoCloseOnInject = false;
     std::string buildTag;
 };
 
@@ -72,24 +69,6 @@ void SaveHudMode(const std::filesystem::path& moduleDir, HudMode mode);
 
 /// Persists HudCorner into ViceMon.ini.
 void SaveHudCorner(const std::filesystem::path& moduleDir, HudCorner corner);
-
-/// Persists BenchmarkDurationSec into ViceMon.ini.
-void SaveBenchmarkDuration(const std::filesystem::path& moduleDir, uint32_t durationSec);
-
-/// Persists AutoCloseOnInject into ViceMon.ini.
-void SaveAutoCloseOnInject(const std::filesystem::path& moduleDir, bool enabled);
-
-/// Persists BuildTag into ViceMon.ini.
-void SaveBuildTag(const std::filesystem::path& moduleDir, const std::string& buildTag);
-
-/// Persists up to 4 RecentTargets into ViceMon.ini.
-void SaveRecentTargets(const std::filesystem::path& moduleDir, const std::vector<std::wstring>& targets);
-
-/// Adds or promotes an executable path to the front of recentTargets (max 4) and saves to ViceMon.ini.
-void AddRecentTarget(
-    const std::filesystem::path& moduleDir,
-    std::vector<std::wstring>& targets,
-    const std::wstring& exePath);
 
 /// Formats a configured hotkey combination (e.g., "Ctrl+F1") for HUD display.
 std::string FormatHotkey(const Config& cfg, uint32_t vk);

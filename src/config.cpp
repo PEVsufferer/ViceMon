@@ -51,18 +51,6 @@ std::string WideToUtf8Config(const std::wstring& w) {
     return out;
 }
 
-std::wstring Utf8ToWideConfig(const std::string& s) {
-    if (s.empty()) {
-        return {};
-    }
-    const int needed = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), static_cast<int>(s.size()), nullptr, 0);
-    if (needed <= 0) {
-        return {};
-    }
-    std::wstring out(static_cast<size_t>(needed), L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), static_cast<int>(s.size()), out.data(), needed);
-    return out;
-}
 
 std::string ReadIniUtf8(const wchar_t* iniPath, const wchar_t* key) {
     wchar_t buf[128]{};
@@ -164,34 +152,6 @@ HudCorner ReadIniHudCorner(const wchar_t* iniPath) {
     return HudCorner::TopLeft;
 }
 
-std::vector<std::wstring> ReadRecentTargets(const wchar_t* iniPath) {
-    std::vector<wchar_t> buf(4096, L'\0');
-    GetPrivateProfileStringW(kIniSection, L"RecentTargets", L"", buf.data(), static_cast<DWORD>(buf.size()), iniPath);
-
-    std::vector<std::wstring> out;
-    const std::wstring raw(buf.data());
-    size_t start = 0;
-    while (start <= raw.size() && out.size() < 4) {
-        const size_t sep = raw.find(L'|', start);
-        const size_t end = (sep == std::wstring::npos) ? raw.size() : sep;
-        std::wstring item = raw.substr(start, end - start);
-        while (!item.empty() && std::iswspace(item.front())) {
-            item.erase(item.begin());
-        }
-        while (!item.empty() && std::iswspace(item.back())) {
-            item.pop_back();
-        }
-        if (!item.empty()) {
-            out.push_back(std::move(item));
-        }
-        if (sep == std::wstring::npos) {
-            break;
-        }
-        start = sep + 1;
-    }
-    return out;
-}
-
 void WriteDefaultIni(const std::filesystem::path& iniPath) {
     std::ofstream out(iniPath, std::ios::binary | std::ios::trunc);
     if (!out.is_open()) {
@@ -199,7 +159,7 @@ void WriteDefaultIni(const std::filesystem::path& iniPath) {
     }
 
     const char* kDefaultIni =
-        "; ViceMon.ini - Configuration for ViceMon.asi & ViceMonLauncher.exe\n"
+        "; ViceMon.ini - Configuration for ViceMon.asi\n"
         "; Modifiers: 1 = required, 0 = not required\n"
         "; Virtual-key codes support hex (0x70 = F1) or decimal values.\n"
         "; HudMode: 0 = Full Outrun Deck, 1 = Stealth Minimal, 2 = Hidden\n"
@@ -236,8 +196,6 @@ void WriteDefaultIni(const std::filesystem::path& iniPath) {
         "LockWeatherId=0\n"
         "EnableFlythrough=1\n"
 #endif
-        "AutoCloseOnInject=0\n"
-        "RecentTargets=\n"
         "BuildTag=\n";
 
     out << kDefaultIni;
@@ -360,8 +318,6 @@ Config LoadOrCreateConfig(const std::filesystem::path& moduleDir) {
     cfg.enableFlythrough = ReadIniBool(path, L"EnableFlythrough", cfg.enableFlythrough);
 #endif
 
-    cfg.autoCloseOnInject = ReadIniBool(path, L"AutoCloseOnInject", cfg.autoCloseOnInject);
-    cfg.recentTargets = ReadRecentTargets(path);
     cfg.buildTag = ReadIniUtf8(path, L"BuildTag");
 
     return cfg;
@@ -381,76 +337,6 @@ void SaveHudCorner(const std::filesystem::path& moduleDir, HudCorner corner) {
     std::swprintf(valBuf, std::size(valBuf), L"%u", static_cast<unsigned>(static_cast<uint8_t>(corner)));
     const std::wstring iniPathStr = iniPath.wstring();
     WritePrivateProfileStringW(kIniSection, L"HudCorner", valBuf, iniPathStr.c_str());
-}
-
-void SaveBenchmarkDuration(const std::filesystem::path& moduleDir, uint32_t durationSec) {
-    const std::filesystem::path iniPath = EnsureIniExists(moduleDir);
-    const uint32_t clamped = std::clamp(durationSec, kMinBenchmarkDurationSec, kMaxBenchmarkDurationSec);
-    wchar_t valBuf[16]{};
-    std::swprintf(valBuf, std::size(valBuf), L"%u", clamped);
-    const std::wstring iniPathStr = iniPath.wstring();
-    WritePrivateProfileStringW(kIniSection, L"BenchmarkDurationSec", valBuf, iniPathStr.c_str());
-}
-
-void SaveAutoCloseOnInject(const std::filesystem::path& moduleDir, bool enabled) {
-    const std::filesystem::path iniPath = EnsureIniExists(moduleDir);
-    const std::wstring iniPathStr = iniPath.wstring();
-    WritePrivateProfileStringW(kIniSection, L"AutoCloseOnInject", enabled ? L"1" : L"0", iniPathStr.c_str());
-}
-
-void SaveBuildTag(const std::filesystem::path& moduleDir, const std::string& buildTag) {
-    const std::filesystem::path iniPath = EnsureIniExists(moduleDir);
-    std::string clean = buildTag;
-    while (!clean.empty() && std::isspace(static_cast<unsigned char>(clean.front()))) {
-        clean.erase(clean.begin());
-    }
-    while (!clean.empty() && std::isspace(static_cast<unsigned char>(clean.back()))) {
-        clean.pop_back();
-    }
-    const std::wstring valW = Utf8ToWideConfig(clean);
-    const std::wstring iniPathStr = iniPath.wstring();
-    WritePrivateProfileStringW(kIniSection, L"BuildTag", valW.c_str(), iniPathStr.c_str());
-}
-
-void SaveRecentTargets(const std::filesystem::path& moduleDir, const std::vector<std::wstring>& targets) {
-    const std::filesystem::path iniPath = EnsureIniExists(moduleDir);
-    std::wstring joined;
-    const size_t count = std::min<size_t>(targets.size(), 4);
-    for (size_t i = 0; i < count; ++i) {
-        if (i > 0) {
-            joined.push_back(L'|');
-        }
-        joined += targets[i];
-    }
-    const std::wstring iniPathStr = iniPath.wstring();
-    WritePrivateProfileStringW(kIniSection, L"RecentTargets", joined.c_str(), iniPathStr.c_str());
-}
-
-void AddRecentTarget(
-    const std::filesystem::path& moduleDir,
-    std::vector<std::wstring>& targets,
-    const std::wstring& exePath) {
-    if (exePath.empty()) {
-        return;
-    }
-
-    const std::wstring normNew = ToLowerW(std::filesystem::path(exePath).lexically_normal().wstring());
-    std::vector<std::wstring> updated;
-    updated.reserve(4);
-    updated.push_back(exePath);
-
-    for (const auto& existing : targets) {
-        if (updated.size() >= 4) {
-            break;
-        }
-        const std::wstring normOld = ToLowerW(std::filesystem::path(existing).lexically_normal().wstring());
-        if (normOld != normNew) {
-            updated.push_back(existing);
-        }
-    }
-
-    targets = std::move(updated);
-    SaveRecentTargets(moduleDir, targets);
 }
 
 std::string FormatHotkey(const Config& cfg, uint32_t vk) {
