@@ -18,7 +18,7 @@ Download `ViceMon-v<version>-win64.zip` from [Releases](https://github.com/PEVsu
 2. Put `ViceMon.asi` in the root folder, `plugins/` or `scripts/`.
 3. Start the game. The HUD appears in the top-left corner.
 
-### VISE / Vice Mods VI
+### VISE
 
 1. Install VISE.
 2. Put `ViceMon.asi` in `plugins/`, or install it with your mod manager.
@@ -113,6 +113,7 @@ Do not use this in online games with anti-cheat. Anti-cheat systems can treat an
 | [ViceCam](https://github.com/PEVsufferer/ViceCam) | DirectX 12 freecam, teleport and benchmark-tour overlay for controller and keyboard/mouse. |
 | [ViceCrash](https://github.com/PEVsufferer/ViceCrash) | Crash catcher, D3D12 DRED GPU-fault analyzer and diagnostic viewer. |
 | **[ViceMon](https://github.com/PEVsufferer/ViceMon)** (this repo) | In-process DirectX 12 performance overlay and FrameView-compatible CSV benchmarker. |
+| [VImenu](https://github.com/PEVsufferer/VImenu) | Single-player, offline mod menu and trainer overlay for DirectX 12. |
 
 ## License
 
