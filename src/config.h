@@ -43,7 +43,7 @@ struct Config {
 #endif
     uint32_t benchmarkDurationSec = kMinBenchmarkDurationSec;
     HudMode hudMode = HudMode::Full;
-    HudCorner hudCorner = HudCorner::TopLeft;
+    HudCorner hudCorner = HudCorner::BottomRight;  // ViceSuite layout: VImenu top-left, ViceCam top-right
     float hudOpacity = 0.85f;
 
 #if VICEMON_ENABLE_WAYPOINTS

@@ -20,13 +20,13 @@ Download `ViceMon-v<version>-win64.zip` from [Releases](https://github.com/PEVsu
 
 1. Put [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader) (x64) in the game's root folder, named `dinput8.dll`, `winmm.dll` or `version.dll`.
 2. Put `ViceMon.asi` in the root folder, `plugins/` or `scripts/`.
-3. Start the game. The HUD appears in the top-left corner.
+3. Start the game. The HUD appears in the bottom-right corner.
 
 ### VISE
 
 1. Install VISE.
 2. Put `ViceMon.asi` in `plugins/`, or install it with your mod manager.
-3. Start the game. The HUD appears in the top-left corner.
+3. Start the game. The HUD appears in the bottom-right corner.
 
 ViceMon reads only DirectX swap chain timings and video memory counters, so it needs no per-game offsets and never checks executable names or window titles.
 
@@ -56,7 +56,7 @@ Click any image for the full-size file.
 ## What It Does
 
 - **DirectX 12 Overlay (`ViceMon.asi`):** Hooks `IDXGISwapChain::Present` via MinHook and draws a live Dear ImGui overlay with FPS, average FPS, 1% Low, 0.1% Low, frametime, frametime jitter, a local VRAM monitor with spillover warning, hitch count (`> 2.0x` rolling average frametime), and a live `LAST 120 FRAMES` frametime graph with a dynamic Y-axis (`20–100 ms` ceiling) and automatic FPS-frametime threshold markers (`8.3ms`/`16.6ms`, `16.6ms`/`33.3ms`, or `33.3ms`/`66.7ms`).
-- **Display Modes & Corners:** Switch between Full Outrun HUD, Minimal Stealth HUD (**Pill + Mini Sparkline** — a single-row dark translucent capsule pill with FPS, frametime, an inline 20-frame mini sparkline, 1% Low, and hitch counter that stays legible over bright skyboxes), or Hidden mode, and move the anchor between all four screen corners (`Top-Left` default, `Top-Right`, `Bottom-Left`, `Bottom-Right`) via `Ctrl+Shift+C`.
+- **Display Modes & Corners:** Switch between Full Outrun HUD, Minimal Stealth HUD (**Pill + Mini Sparkline** — a single-row dark translucent capsule pill with FPS, frametime, an inline 20-frame mini sparkline, 1% Low, and hitch counter that stays legible over bright skyboxes), or Hidden mode, and move the anchor between all four screen corners (`Top-Left`, `Top-Right`, `Bottom-Left`, `Bottom-Right` default, so it stays clear of the VImenu and ViceCam menus) via `Ctrl+Shift+C`.
 - **FrameView CSV & JSON Export:** Writes per-frame 114-column NVIDIA FrameView-compatible logs (`FrameView_<App>_<Timestamp>_Log.csv`), session summaries (`FrameView_<App>_<Timestamp>_Summary.json`), and an aggregated `ViceMon_FrameView_Summary.csv`.
 
 ### Architecture & Design
@@ -65,12 +65,12 @@ Click any image for the full-size file.
 
 ## Benchmarking
 
-Press `Ctrl+Shift+B` in game. After a 3-second countdown ViceMon records for the configured duration (60 seconds minimum and default) and writes the files below. Press `Ctrl+Shift+B` again to abort. To label runs, set `BuildTag=` in `ViceMon.ini`.
+Press `Ctrl+Shift+B` in game. After a 3-second countdown ViceMon records for the configured duration (60 seconds minimum and default) and writes the files below. Press `Ctrl+Shift+B` again to abort; an aborted run saves nothing. To label runs, set `BuildTag=` in `ViceMon.ini`.
 
 ## Where Files Are Saved
 
 - **Logs and reports:** written to `%LOCALAPPDATA%\ViceSuite\ViceMon\` (never the game folder). This holds the `_Log.csv`, `_Summary.json`, and `ViceMon_FrameView_Summary.csv` files listed above.
-- **Settings:** `ViceMon.ini` lives in the same folder; an existing copy next to `ViceMon.asi` is copied there once and otherwise only read. If it is missing, defaults are used: HUD mode `0` (Full Outrun), HUD corner `0` (Top-Left), HUD opacity `0.85`, benchmark duration `60` seconds, and hotkeys on `Ctrl+Shift+M` / `B` / `R` / `C` (exact modifiers only; read below other mods' input filters, so an open menu never swallows them). The comments inside the file explain each value. HUD mode and corner changes made with hotkeys are saved back to it, and edits to the file are picked up while the game is running.
+- **Settings:** `ViceMon.ini` lives in the same folder; an existing copy next to `ViceMon.asi` is copied there once and otherwise only read. If it is missing, defaults are used: HUD mode `0` (Full Outrun), HUD corner `3` (Bottom-Right), HUD opacity `0.85`, benchmark duration `60` seconds, and hotkeys on `Ctrl+Shift+M` / `B` / `R` / `C` (exact modifiers only; read below other mods' input filters, so an open menu never swallows them). The comments inside the file explain each value. HUD mode and corner changes made with hotkeys are saved back to it, and edits to the file are picked up while the game is running.
 - Nothing is written to `%LOCALAPPDATA%` or the registry.
 
 ## Limits

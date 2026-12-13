@@ -785,15 +785,20 @@ void RenderFullOutrunDeck(
         const std::string hkReset = FormatHotkeyUpper(config, config.resetVk);
         const std::string hkCorner = FormatHotkeyUpper(config, config.cornerVk);
 
+        // The four keys share one modifier chord by default: print it once so the legend fits the panel.
+        const std::string mods = hkHud.substr(0, hkHud.rfind('+') + 1);  // "CTRL+SHIFT+", or "" for a bare key
+        const auto key = [&](const std::string& hk) { return hk.substr(mods.size()); };
+        const bool shared = !mods.empty() && hkBench.rfind(mods, 0) == 0 && hkReset.rfind(mods, 0) == 0 &&
+                            hkCorner.rfind(mods, 0) == 0;
         char legend[160]{};
-        std::snprintf(
-            legend,
-            sizeof(legend),
-            "[%s] Mode  [%s] Record  [%s] Reset  [%s] Corner",
-            hkHud.c_str(),
-            hkBench.c_str(),
-            hkReset.c_str(),
-            hkCorner.c_str());
+        if (shared) {
+            std::snprintf(legend, sizeof(legend), "%s  [%s] Mode  [%s] Record  [%s] Reset  [%s] Corner",
+                          mods.c_str(), key(hkHud).c_str(), key(hkBench).c_str(), key(hkReset).c_str(),
+                          key(hkCorner).c_str());
+        } else {
+            std::snprintf(legend, sizeof(legend), "[%s] Mode  [%s] Record  [%s] Reset  [%s] Corner",
+                          hkHud.c_str(), hkBench.c_str(), hkReset.c_str(), hkCorner.c_str());
+        }
 
         float legendFontSize = S(12.5f);
         const float minLegendSize = S(9.0f);

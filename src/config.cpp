@@ -131,7 +131,7 @@ HudMode ReadIniHudMode(const wchar_t* iniPath) {
 
 HudCorner ReadIniHudCorner(const wchar_t* iniPath) {
     wchar_t buf[64]{};
-    GetPrivateProfileStringW(kIniSection, L"HudCorner", L"0", buf, static_cast<DWORD>(std::size(buf)), iniPath);
+    GetPrivateProfileStringW(kIniSection, L"HudCorner", L"3", buf, static_cast<DWORD>(std::size(buf)), iniPath);
     std::wstring val(buf);
     while (!val.empty() && std::iswspace(val.front())) {
         val.erase(val.begin());
@@ -187,7 +187,7 @@ void WriteDefaultIni(const std::filesystem::path& iniPath) {
 #endif
         "BenchmarkDurationSec=60\n"
         "HudMode=0\n"
-        "HudCorner=0\n"
+        "HudCorner=3\n"
         "HudOpacity=0.85\n"
 #if VICEMON_ENABLE_WAYPOINTS
         "LockClock=0\n"
