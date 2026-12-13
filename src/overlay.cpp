@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "overlay.h"
 #include "pev_identity.hpp"
 #include "version.h"

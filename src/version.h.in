@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Configured by CMake from project(VERSION) into build/gen/version.h; edit CMakeLists.txt, not the copy.
+#pragma once
+
+#define VICEMON_VERSION_MAJOR @PROJECT_VERSION_MAJOR@
+#define VICEMON_VERSION_MINOR @PROJECT_VERSION_MINOR@
+#define VICEMON_VERSION_PATCH @PROJECT_VERSION_PATCH@
+#define VICEMON_VERSION_STRING "@PROJECT_VERSION@@VICEMON_VERSION_SUFFIX@"
+
+#define VICESUITE_ICON "@PROJECT_SOURCE_DIR@/assets/app.ico"
+#define VICESUITE_COMPANY "PEVsufferer / ViceSuite"
+#define VICESUITE_PRODUCT "@PROJECT_NAME@ (ViceSuite)"

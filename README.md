@@ -1,7 +1,11 @@
+<p align="center"><img src="assets/banner.png" alt="ViceMon — part of ViceSuite" width="100%"></p>
+
+> Part of **ViceSuite**: [ViceASI](https://github.com/PEVsufferer/ViceASI) · [ViceCrash](https://github.com/PEVsufferer/ViceCrash) · **ViceMon** · [ViceCam](https://github.com/PEVsufferer/ViceCam) · [VImenu](https://github.com/PEVsufferer/VImenu). Settings and logs live in `%LOCALAPPDATA%\ViceSuite\ViceMon\`.
+
 # ViceMon
 
-![Platform](https://img.shields.io/badge/Platform-Windows%20x64-00F5D4)
-![DX12](https://img.shields.io/badge/Graphics-DirectX%2012-FF2E93)
+![Platform](https://img.shields.io/badge/Platform-Windows%20x64-29C2FF)
+![DX12](https://img.shields.io/badge/Graphics-DirectX%2012-FF2A85)
 ![License](https://img.shields.io/badge/License-GPL--3.0-blue)
 
 Ultra-lightweight in-process DX12 performance overlay and FrameView-compatible CSV benchmarker.
