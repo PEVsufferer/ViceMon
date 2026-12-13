@@ -30,12 +30,12 @@ constexpr uint32_t kMaxBenchmarkDurationSec = 3600;
 
 struct Config {
     bool requireCtrl = true;
-    bool requireShift = false;
+    bool requireShift = true;
     bool requireAlt = false;
-    uint32_t toggleHudVk = VK_F1;      // 0x70
-    uint32_t benchmarkVk = VK_F2;      // 0x71
-    uint32_t resetVk = VK_F3;          // 0x72
-    uint32_t cornerVk = VK_F4;         // 0x73
+    uint32_t toggleHudVk = 'M';        // 0x4D, Ctrl+Shift+M
+    uint32_t benchmarkVk = 'B';        // 0x42, Ctrl+Shift+B
+    uint32_t resetVk = 'R';            // 0x52, Ctrl+Shift+R
+    uint32_t cornerVk = 'C';           // 0x43, Ctrl+Shift+C
 #if VICEMON_ENABLE_WAYPOINTS
     uint32_t saveWaypointVk = VK_F5;   // 0x74
     uint32_t clearWaypointsVk = VK_F6; // 0x75
