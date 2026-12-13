@@ -62,7 +62,7 @@ add_library(ViceMon SHARED
     src/exporter.h
     src/exporter.cpp
     src/version.h
-    assets/vicemon_asi.rc
+    src/version.rc
 )
 
 if(VICEMON_ENABLE_WAYPOINTS)

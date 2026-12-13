@@ -1,4 +1,5 @@
 #include "dxgi_hook.h"
+#include "pev_identity.hpp"
 #include "version.h"
 
 #include <Windows.h>
@@ -67,19 +68,25 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
         return VISE_ERR_ABI_MISMATCH;
     }
     static constexpr char kName[] = "ViceMon";
+    static constexpr char kAuthor[] = "PEVsufferer";
     static constexpr char kVersion[] = VICEMON_VERSION_STRING;
     info->size = sizeof(*info);
     info->abi_major = VISE_ABI_MAJOR;
     info->abi_minor = VISE_ABI_MINOR;
     info->name = { kName, sizeof(kName) - 1 };
     info->version = { kVersion, sizeof(kVersion) - 1 };
-    info->author = { kName, sizeof(kName) - 1 };
+    info->author = { kAuthor, sizeof(kAuthor) - 1 };
+    if (host->log) {
+        host->log(host->ctx, VISE_LOG_INFO, { pev::kBanner, sizeof(pev::kBanner) - 1 });
+    }
     InitializeASI();
     return VISE_OK;
 }
 
 BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID /*reserved*/) {
     if (reason == DLL_PROCESS_ATTACH) {
+        (void)pev::AnchorIdentity();
+        OutputDebugStringA(PEV_BANNER "\n");
         g_module = hModule;
         DisableThreadLibraryCalls(hModule);
         const auto bootstrap = [](LPVOID) -> DWORD {

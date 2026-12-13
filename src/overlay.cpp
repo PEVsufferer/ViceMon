@@ -1,4 +1,5 @@
 #include "overlay.h"
+#include "pev_identity.hpp"
 #include "version.h"
 
 #include <imgui.h>
@@ -466,7 +467,7 @@ void RenderFullOutrunDeck(
         const float padX = S(14.0f);
         const float innerW = panelW - padX * 2.0f;
         const float headerH = S(29.0f);
-        const float panelH = showStatusLine ? S(270.0f) : S(252.0f);
+        const float panelH = (showStatusLine ? S(270.0f) : S(252.0f)) + S(18.0f);  // + the credit line
 
         const ImVec2 winPos = ImGui::GetCursorScreenPos();
         ImGui::Dummy(ImVec2(panelW, panelH));
@@ -814,6 +815,14 @@ void RenderFullOutrunDeck(
             }
 #endif
         }
+
+        // Credit line, under the status line when there is one.
+        float creditFontSize = S(11.0f);
+        while (creditFontSize > minLegendSize && CalcTextExtent(fontReg, creditFontSize, pev::kBanner).x > innerW) {
+            creditFontSize -= S(0.5f);
+        }
+        dl->AddText(fontReg, creditFontSize, ImVec2(x0, divY + S(showStatusLine ? 42.0f : 24.0f)), kColLavender,
+                    pev::kBanner);
 
         // 6. Outer glowing hot-pink border
         const ImVec2 rectMin = ImGui::GetWindowPos();
