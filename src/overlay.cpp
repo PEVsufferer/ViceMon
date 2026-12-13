@@ -1,4 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "overlay.h"
+#include "pev_identity.hpp"
 #include "version.h"
 
 #include <imgui.h>
@@ -37,21 +39,21 @@ bool IsCornerFlashActive() {
     return !g_cornerFlashText.empty() && GetTickCount64() < g_cornerFlashUntilTick;
 }
 
-// Outrun / Vice Neon palette
-constexpr ImU32 kColCyan = IM_COL32(0, 245, 212, 255);        // #00F5D4
+// ViceSuite palette (sky #29C2FF, magenta #FF2A85, gold #FFB02E, navy #0A0D18)
+constexpr ImU32 kColCyan = IM_COL32(41, 194, 255, 255);       // #29C2FF sky
 constexpr ImU32 kColLavender = IM_COL32(167, 155, 184, 255);  // #A79BB8
-constexpr ImU32 kColHotPink = IM_COL32(255, 46, 147, 235);    // #FF2E93
-constexpr ImU32 kColHotPinkFull = IM_COL32(255, 46, 147, 255);
-constexpr ImU32 kColHotPinkGlow = IM_COL32(255, 46, 147, 55);
-constexpr ImU32 kColSunsetOrange = IM_COL32(255, 158, 0, 255); // #FF9E00
-constexpr ImU32 kColSunsetGold = IM_COL32(255, 176, 32, 255);  // #FFB020
+constexpr ImU32 kColHotPink = IM_COL32(255, 42, 133, 235);    // #FF2A85 magenta
+constexpr ImU32 kColHotPinkFull = IM_COL32(255, 42, 133, 255);
+constexpr ImU32 kColHotPinkGlow = IM_COL32(255, 42, 133, 55);
+constexpr ImU32 kColSunsetOrange = IM_COL32(255, 176, 46, 255); // #FFB02E gold: warnings
+constexpr ImU32 kColSunsetGold = IM_COL32(255, 176, 46, 255);   // #FFB02E
 constexpr ImU32 kColCrimsonPink = IM_COL32(255, 46, 99, 255); // #FF2E63
 constexpr ImU32 kColSavedGreen = IM_COL32(46, 204, 113, 255);  // #2ECC71
 constexpr ImU32 kColTitleWhite = IM_COL32(255, 240, 248, 255);
 constexpr ImU32 kColSubtitle = IM_COL32(213, 180, 224, 255);
 constexpr ImU32 kColSoftWhite = IM_COL32(232, 226, 240, 255);
-constexpr ImU32 kColTrackBg = IM_COL32(8, 5, 16, 215);
-constexpr ImU32 kColTrackBorder = IM_COL32(95, 58, 128, 155);
+constexpr ImU32 kColTrackBg = IM_COL32(10, 13, 24, 215);
+constexpr ImU32 kColTrackBorder = IM_COL32(41, 194, 255, 70);
 constexpr ImU32 kColShadow = IM_COL32(0, 0, 0, 215);
 
 std::string FormatCommaUInt(uint64_t value) {
@@ -170,6 +172,8 @@ ImU32 GetFrameBarColor(float ftMs, size_t ringCount, double rollingAvgFrameMs) {
         if (ftMs > warnCutoff) {
             return kColSunsetOrange;
         }
+        // Healthy frames stroke sky -> magenta as they approach the warn line.
+        return LerpColor(kColCyan, kColHotPinkFull, std::clamp(ftMs / warnCutoff, 0.0f, 1.0f) * 0.75f);
     }
     return kColCyan;
 }
@@ -296,7 +300,7 @@ void RenderStealthMinimal(
 
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const int bgAlpha = std::clamp(static_cast<int>(std::lround(config.hudOpacity * 255.0f)), 38, 255);
-        const ImU32 pillBg = IM_COL32(18, 18, 28, bgAlpha);
+        const ImU32 pillBg = IM_COL32(10, 13, 24, bgAlpha);
         const ImU32 pillBorder = IM_COL32(255, 255, 255, 31);
         const ImU32 sepCol = IM_COL32(120, 128, 148, 165);
         const ImU32 whiteCol = IM_COL32(255, 255, 255, 255);
@@ -333,7 +337,7 @@ void RenderStealthMinimal(
 
         // | <FPS> FPS
         drawSep();
-        dl->AddText(fontBold, fontBoldSize, ImVec2(cx, boldY), kColCyan, fpsText);
+        dl->AddText(fontBold, fontBoldSize, ImVec2(cx, boldY), kColHotPinkFull, fpsText);
         cx += fpsSz.x;
 
         // | <FRAME_MS> ms [MINI_SPARKLINE]
@@ -466,7 +470,7 @@ void RenderFullOutrunDeck(
         const float padX = S(14.0f);
         const float innerW = panelW - padX * 2.0f;
         const float headerH = S(29.0f);
-        const float panelH = showStatusLine ? S(270.0f) : S(252.0f);
+        const float panelH = (showStatusLine ? S(270.0f) : S(252.0f)) + S(18.0f);  // + the credit line
 
         const ImVec2 winPos = ImGui::GetCursorScreenPos();
         ImGui::Dummy(ImVec2(panelW, panelH));
@@ -479,14 +483,14 @@ void RenderFullOutrunDeck(
         dl->AddRectFilledMultiColor(
             winPos,
             ImVec2(winPos.x + panelW, winPos.y + headerH),
-            IM_COL32(115, 18, 84, 185),
-            IM_COL32(36, 10, 52, 150),
-            IM_COL32(28, 8, 44, 150),
-            IM_COL32(90, 14, 68, 185));
+            IM_COL32(110, 18, 62, 190),
+            IM_COL32(14, 18, 34, 160),
+            IM_COL32(10, 13, 24, 160),
+            IM_COL32(86, 16, 52, 190));
         dl->AddLine(
             ImVec2(winPos.x, winPos.y + headerH),
             ImVec2(winPos.x + panelW, winPos.y + headerH),
-            IM_COL32(255, 46, 147, 175),
+            IM_COL32(255, 42, 133, 175),
             S(1.0f));
 
         // Left header: mini cyan inverted triangle + hot-pink flamingo silhouette emblem + VICEMON // VICE TELEMETRY
@@ -533,7 +537,7 @@ void RenderFullOutrunDeck(
         } else {
             std::snprintf(sceneTag, sizeof(sceneTag), "SCENE: READY (%zu WP)", sceneStatus.waypointCount);
             pillBg = IM_COL32(8, 52, 58, 210);
-            pillBorder = IM_COL32(0, 245, 212, 165);
+            pillBorder = IM_COL32(41, 194, 255, 165);
             pillTextCol = kColCyan;
         }
 
@@ -599,7 +603,7 @@ void RenderFullOutrunDeck(
         // Row 1: FPS | FRAME
         dl->AddText(fontReg, fontRegSize, ImVec2(col1Left, rowY + S(2.0f)), kColLavender, "FPS");
         std::snprintf(valBuf, sizeof(valBuf), "%.1f", snap.instantFps);
-        DrawRightAlignedText(dl, fontBold, fontBoldSize, col1Right, rowY, kColCyan, valBuf);
+        DrawRightAlignedText(dl, fontBold, fontBoldSize, col1Right, rowY, kColHotPinkFull, valBuf);
 
         dl->AddText(fontReg, fontRegSize, ImVec2(col2Left, rowY + S(2.0f)), kColLavender, "FRAME");
         std::snprintf(valBuf, sizeof(valBuf), "%.2f ms", static_cast<double>(snap.lastFrameMs));
@@ -815,6 +819,14 @@ void RenderFullOutrunDeck(
 #endif
         }
 
+        // Credit line, under the status line when there is one.
+        float creditFontSize = S(11.0f);
+        while (creditFontSize > minLegendSize && CalcTextExtent(fontReg, creditFontSize, pev::kBanner).x > innerW) {
+            creditFontSize -= S(0.5f);
+        }
+        dl->AddText(fontReg, creditFontSize, ImVec2(x0, divY + S(showStatusLine ? 42.0f : 24.0f)), kColLavender,
+                    pev::kBanner);
+
         // 6. Outer glowing hot-pink border
         const ImVec2 rectMin = ImGui::GetWindowPos();
         const ImVec2 rectMax(rectMin.x + ImGui::GetWindowSize().x, rectMin.y + ImGui::GetWindowSize().y);
@@ -823,10 +835,10 @@ void RenderFullOutrunDeck(
             ImVec2(rectMin.x - S(0.5f), rectMin.y - S(0.5f)),
             ImVec2(rectMax.x + S(0.5f), rectMax.y + S(0.5f)),
             kColHotPinkGlow,
-            S(5.0f),
+            S(4.0f),
             0,
             S(3.0f));
-        dl->AddRect(rectMin, rectMax, kColHotPink, S(4.0f), 0, S(1.5f));
+        dl->AddRect(rectMin, rectMax, kColHotPink, S(3.0f), 0, S(1.0f));
         dl->PopClipRect();
     }
     ImGui::End();
@@ -840,10 +852,10 @@ void RenderFullOutrunDeck(
 void InitOverlayStyle() {
     ImGui::StyleColorsDark();
     ImGuiStyle& style = ImGui::GetStyle();
-    style.WindowRounding = 4.0f;
+    style.WindowRounding = 3.0f;
     style.FrameRounding = 3.0f;
     style.WindowBorderSize = 0.0f;
-    style.Colors[ImGuiCol_WindowBg] = ImVec4(13.0f / 255.0f, 8.0f / 255.0f, 24.0f / 255.0f, 0.85f);
+    style.Colors[ImGuiCol_WindowBg] = ImVec4(10.0f / 255.0f, 13.0f / 255.0f, 24.0f / 255.0f, 0.88f);  // #0A0D18
 }
 
 void LoadOverlayFonts() {

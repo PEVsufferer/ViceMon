@@ -5,8 +5,8 @@ param(
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
 if (-not $Version) {
-    $header = Get-Content (Join-Path $root "src/version.h") -Raw
-    if ($header -notmatch 'VICEMON_VERSION_STRING "([^"]+)"') { throw "No version in src/version.h" }
+    $header = Get-Content (Join-Path $root "build/gen/version.h") -Raw
+    if ($header -notmatch 'VICEMON_VERSION_STRING "([^"]+)"') { throw "No version in build/gen/version.h (configure the build first)" }
     $Version = "v" + $Matches[1]
 }
 # The license files travel with the binary, as their terms require.

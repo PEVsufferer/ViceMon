@@ -1,7 +1,11 @@
+<p align="center"><img src="assets/banner.png" alt="ViceMon — part of ViceSuite" width="100%"></p>
+
+> Part of **ViceSuite**: [ViceASI](https://github.com/PEVsufferer/ViceASI) · [ViceCrash](https://github.com/PEVsufferer/ViceCrash) · **ViceMon** · [ViceCam](https://github.com/PEVsufferer/ViceCam) · [VImenu](https://github.com/PEVsufferer/VImenu). Settings and logs live in `%LOCALAPPDATA%\ViceSuite\ViceMon\`.
+
 # ViceMon
 
-![Platform](https://img.shields.io/badge/Platform-Windows%20x64-00F5D4)
-![DX12](https://img.shields.io/badge/Graphics-DirectX%2012-FF2E93)
+![Platform](https://img.shields.io/badge/Platform-Windows%20x64-29C2FF)
+![DX12](https://img.shields.io/badge/Graphics-DirectX%2012-FF2A85)
 ![License](https://img.shields.io/badge/License-GPL--3.0-blue)
 
 Ultra-lightweight in-process DX12 performance overlay and FrameView-compatible CSV benchmarker.
@@ -32,10 +36,10 @@ In-game hotkeys (the game window must have focus):
 
 | Hotkey | Action |
 | :--- | :--- |
-| `Ctrl+F1` | Cycle HUD mode (Outrun, Minimal, Hidden) |
-| `Ctrl+F2` | Start or abort a timed benchmark capture |
-| `Ctrl+F3` | Reset live stats |
-| `Ctrl+F4` | Cycle HUD corner and save it to `ViceMon.ini` |
+| `Ctrl+Shift+M` | Cycle HUD mode (Outrun, Minimal, Hidden) |
+| `Ctrl+Shift+B` | Start or abort a timed benchmark capture |
+| `Ctrl+Shift+R` | Reset live stats |
+| `Ctrl+Shift+C` | Cycle HUD corner and save it to `ViceMon.ini` |
 
 ## Screenshots
 
@@ -52,7 +56,7 @@ Click any image for the full-size file.
 ## What It Does
 
 - **DirectX 12 Overlay (`ViceMon.asi`):** Hooks `IDXGISwapChain::Present` via MinHook and draws a live Dear ImGui overlay with FPS, average FPS, 1% Low, 0.1% Low, frametime, frametime jitter, a local VRAM monitor with spillover warning, hitch count (`> 2.0x` rolling average frametime), and a live `LAST 120 FRAMES` frametime graph with a dynamic Y-axis (`20–100 ms` ceiling) and automatic FPS-frametime threshold markers (`8.3ms`/`16.6ms`, `16.6ms`/`33.3ms`, or `33.3ms`/`66.7ms`).
-- **Display Modes & Corners:** Switch between Full Outrun HUD, Minimal Stealth HUD (**Pill + Mini Sparkline** — a single-row dark translucent capsule pill with FPS, frametime, an inline 20-frame mini sparkline, 1% Low, and hitch counter that stays legible over bright skyboxes), or Hidden mode, and move the anchor between all four screen corners (`Top-Left` default, `Top-Right`, `Bottom-Left`, `Bottom-Right`) via `Ctrl+F4`.
+- **Display Modes & Corners:** Switch between Full Outrun HUD, Minimal Stealth HUD (**Pill + Mini Sparkline** — a single-row dark translucent capsule pill with FPS, frametime, an inline 20-frame mini sparkline, 1% Low, and hitch counter that stays legible over bright skyboxes), or Hidden mode, and move the anchor between all four screen corners (`Top-Left` default, `Top-Right`, `Bottom-Left`, `Bottom-Right`) via `Ctrl+Shift+C`.
 - **FrameView CSV & JSON Export:** Writes per-frame 114-column NVIDIA FrameView-compatible logs (`FrameView_<App>_<Timestamp>_Log.csv`), session summaries (`FrameView_<App>_<Timestamp>_Summary.json`), and an aggregated `ViceMon_FrameView_Summary.csv`.
 
 ### Architecture & Design
@@ -61,12 +65,12 @@ Click any image for the full-size file.
 
 ## Benchmarking
 
-Press `Ctrl+F2` in game. After a 3-second countdown ViceMon records for the configured duration (60 seconds minimum and default) and writes the files below. Press `Ctrl+F2` again to abort. To label runs, set `BuildTag=` in `ViceMon.ini`.
+Press `Ctrl+Shift+B` in game. After a 3-second countdown ViceMon records for the configured duration (60 seconds minimum and default) and writes the files below. Press `Ctrl+Shift+B` again to abort. To label runs, set `BuildTag=` in `ViceMon.ini`.
 
 ## Where Files Are Saved
 
-- **Logs and reports:** written to a `ViceMon\` folder next to `ViceMon.asi`. This holds the `_Log.csv`, `_Summary.json`, and `ViceMon_FrameView_Summary.csv` files listed above.
-- **Settings:** `ViceMon.ini` is also written next to `ViceMon.asi`. If it is missing, defaults are used: HUD mode `0` (Full Outrun), HUD corner `0` (Top-Left), HUD opacity `0.85`, benchmark duration `60` seconds, and hotkeys on `Ctrl+F1` to `Ctrl+F4`. The comments inside the file explain each value. HUD mode and corner changes made with hotkeys are saved back to it, and edits to the file are picked up while the game is running.
+- **Logs and reports:** written to `%LOCALAPPDATA%\ViceSuite\ViceMon\` (never the game folder). This holds the `_Log.csv`, `_Summary.json`, and `ViceMon_FrameView_Summary.csv` files listed above.
+- **Settings:** `ViceMon.ini` lives in the same folder; an existing copy next to `ViceMon.asi` is copied there once and otherwise only read. If it is missing, defaults are used: HUD mode `0` (Full Outrun), HUD corner `0` (Top-Left), HUD opacity `0.85`, benchmark duration `60` seconds, and hotkeys on `Ctrl+Shift+M` / `B` / `R` / `C` (exact modifiers only; read below other mods' input filters, so an open menu never swallows them). The comments inside the file explain each value. HUD mode and corner changes made with hotkeys are saved back to it, and edits to the file are picked up while the game is running.
 - Nothing is written to `%LOCALAPPDATA%` or the registry.
 
 ## Limits
@@ -99,7 +103,7 @@ Get-FileHash .\ViceMon-v<version>-win64.zip -Algorithm SHA256
 ## Transparency & Security
 
 - **No network code:** `ViceMon.asi` links no networking libraries (`wininet`, `winhttp`, `ws2_32`) and sends nothing over the Internet.
-- **Local writes only:** Settings (`ViceMon.ini`) and benchmark captures (`ViceMon\`) are written next to the plugin.
+- **Local writes only:** Settings (`ViceMon.ini`) and benchmark captures (`ViceMon\`) are written to `%LOCALAPPDATA%\ViceSuite\ViceMon\`.
 - **Upstream dependencies:** `MinHook v1.3.4` and `Dear ImGui v1.93.1` are fetched unmodified by CMake `FetchContent`. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - Antivirus tools can flag ASI plugins because they hook functions inside a game. Check the hash, or build it yourself.
 

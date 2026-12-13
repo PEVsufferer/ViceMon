@@ -1,5 +1,8 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include <winver.h>
-#include "../src/version.h"
+#include "version.h"
+
+1 ICON VICESUITE_ICON
 
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION VICEMON_VERSION_MAJOR,VICEMON_VERSION_MINOR,VICEMON_VERSION_PATCH,0
@@ -18,11 +21,13 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "FileDescription", "ViceMon DirectX 12 Telemetry Overlay"
+            VALUE "CompanyName", VICESUITE_COMPANY
+            VALUE "FileDescription", "ViceMon DirectX 12 Telemetry Overlay - https://github.com/PEVsufferer/ViceMon"
+            VALUE "LegalCopyright", "Copyright (C) 2026 PEVsufferer - GPL-3.0-or-later"
             VALUE "FileVersion", VICEMON_VERSION_STRING
             VALUE "InternalName", "ViceMon"
             VALUE "OriginalFilename", "ViceMon.asi"
-            VALUE "ProductName", "ViceMon"
+            VALUE "ProductName", VICESUITE_PRODUCT
             VALUE "ProductVersion", VICEMON_VERSION_STRING
         END
     END

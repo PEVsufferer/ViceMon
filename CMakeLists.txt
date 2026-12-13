@@ -2,6 +2,11 @@ cmake_minimum_required(VERSION 3.20)
 
 project(ViceMon VERSION 1.1.0 LANGUAGES C CXX)
 
+# One version source: project(VERSION) (+ prerelease suffix) -> build/gen/version.h, used by code, version.rc and packaging.
+set(VICEMON_VERSION_SUFFIX "")
+configure_file(src/version.h.in "${CMAKE_CURRENT_BINARY_DIR}/gen/version.h" @ONLY)
+include_directories("${CMAKE_CURRENT_BINARY_DIR}/gen")
+
 option(VICEMON_ENABLE_WAYPOINTS "Enable experimental AOB scene/waypoint subsystem" OFF)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -61,8 +66,8 @@ add_library(ViceMon SHARED
     src/dxgi_hook.cpp
     src/exporter.h
     src/exporter.cpp
-    src/version.h
-    assets/vicemon_asi.rc
+    ${CMAKE_CURRENT_BINARY_DIR}/gen/version.h
+    src/version.rc
 )
 
 if(VICEMON_ENABLE_WAYPOINTS)

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "scene_control.h"
 
 #if VICEMON_ENABLE_WAYPOINTS

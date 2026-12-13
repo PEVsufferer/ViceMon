@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "dxgi_hook.h"
 
 #include "config.h"
@@ -6,6 +7,7 @@
 #include "scene_control.h"
 #endif
 #include "telemetry.h"
+#include "vicesuite.h"
 
 #include <MinHook.h>
 #include <imgui.h>
@@ -132,7 +134,7 @@ struct HotkeyEdgeState {
 
 // Module & configuration
 HMODULE g_module = nullptr;
-std::filesystem::path g_moduleDir;
+std::filesystem::path g_dataDir;
 Config g_config{};
 HudMode g_hudMode = HudMode::Full;
 ULONGLONG g_lastIniCheckTick = 0;
@@ -194,32 +196,22 @@ void PollIniHotReload() {
     g_lastIniCheckTick = nowTick;
 
     FILETIME ft{};
-    if (!GetIniWriteTime(g_moduleDir, ft)) {
+    if (!GetIniWriteTime(g_dataDir, ft)) {
         return;
     }
     if (CompareFileTime(&ft, &g_lastIniWriteTime) != 0) {
         g_lastIniWriteTime = ft;
-        g_config = LoadOrCreateConfig(g_moduleDir);
+        g_config = LoadOrCreateConfig(g_dataDir);
         g_config.benchmarkDurationSec = std::max(kMinBenchmarkDurationSec, g_config.benchmarkDurationSec);
         g_hudMode = g_config.hudMode;
     }
 }
 
-bool IsKeyDown(uint32_t vk) {
-    return (GetAsyncKeyState(static_cast<int>(vk)) & 0x8000) != 0;
-}
-
-bool AreModifiersHeld(const Config& cfg) {
-    if (cfg.requireCtrl && !IsKeyDown(VK_CONTROL)) {
-        return false;
-    }
-    if (cfg.requireShift && !IsKeyDown(VK_SHIFT)) {
-        return false;
-    }
-    if (cfg.requireAlt && !IsKeyDown(VK_MENU)) {
-        return false;
-    }
-    return true;
+// Exact modifier set from Require*; read below every user32 detour, so another mod's input
+// filtering (menu or freecam open) never swallows these.
+unsigned HotkeyMods(const Config& cfg) {
+    return (cfg.requireCtrl ? vicesuite::kModCtrl : 0u) | (cfg.requireShift ? vicesuite::kModShift : 0u) |
+           (cfg.requireAlt ? vicesuite::kModAlt : 0u);
 }
 
 void PollHotkeys() {
@@ -241,21 +233,21 @@ void PollHotkeys() {
         return;
     }
 
-    const bool mods = AreModifiersHeld(g_config);
-    const bool toggleDown = mods && IsKeyDown(g_config.toggleHudVk);
-    const bool benchDown = mods && IsKeyDown(g_config.benchmarkVk);
-    const bool resetDown = mods && IsKeyDown(g_config.resetVk);
-    const bool cornerDown = mods && IsKeyDown(g_config.cornerVk);
+    const unsigned mods = HotkeyMods(g_config);
+    const bool toggleDown = vicesuite::ChordDown(g_config.toggleHudVk, mods);
+    const bool benchDown = vicesuite::ChordDown(g_config.benchmarkVk, mods);
+    const bool resetDown = vicesuite::ChordDown(g_config.resetVk, mods);
+    const bool cornerDown = vicesuite::ChordDown(g_config.cornerVk, mods);
 #if VICEMON_ENABLE_WAYPOINTS
-    const bool saveWpDown = mods && IsKeyDown(g_config.saveWaypointVk);
-    const bool clearWpDown = mods && IsKeyDown(g_config.clearWaypointsVk);
+    const bool saveWpDown = vicesuite::ChordDown(g_config.saveWaypointVk, mods);
+    const bool clearWpDown = vicesuite::ChordDown(g_config.clearWaypointsVk, mods);
 #endif
 
     if (toggleDown && !g_hotkeyState.prevToggle) {
         const uint8_t nextMode = (static_cast<uint8_t>(g_hudMode) + 1) % 3;
         g_hudMode = static_cast<HudMode>(nextMode);
-        SaveHudMode(g_moduleDir, g_hudMode);
-        GetIniWriteTime(g_moduleDir, g_lastIniWriteTime);
+        SaveHudMode(g_dataDir, g_hudMode);
+        GetIniWriteTime(g_dataDir, g_lastIniWriteTime);
     }
     if (benchDown && !g_hotkeyState.prevBench) {
         g_telemetry.ToggleBenchmark(g_config.benchmarkDurationSec);
@@ -266,8 +258,8 @@ void PollHotkeys() {
     if (cornerDown && !g_hotkeyState.prevCorner) {
         const uint8_t nextCorner = (static_cast<uint8_t>(g_config.hudCorner) + 1) % 4;
         g_config.hudCorner = static_cast<HudCorner>(nextCorner);
-        SaveHudCorner(g_moduleDir, g_config.hudCorner);
-        GetIniWriteTime(g_moduleDir, g_lastIniWriteTime);
+        SaveHudCorner(g_dataDir, g_config.hudCorner);
+        GetIniWriteTime(g_dataDir, g_lastIniWriteTime);
         NotifyCornerChanged(g_config.hudCorner);
     }
 #if VICEMON_ENABLE_WAYPOINTS
@@ -458,7 +450,8 @@ bool InitializeRenderState(IDXGISwapChain3* swapChain, ID3D12Device* device) {
         return false;
     }
 
-    g_telemetry.Initialize(g_moduleDir, g_device.Get(), g_config.buildTag);
+    // The exporter appends "ViceMon", so FrameView files land in %LOCALAPPDATA%\ViceSuite\ViceMon.
+    g_telemetry.Initialize(g_dataDir.parent_path(), g_device.Get(), g_config.buildTag);
     const bool isFlipOrFullscreen =
         (!desc.Windowed) ||
         desc.SwapEffect == DXGI_SWAP_EFFECT_FLIP_DISCARD ||
@@ -560,7 +553,12 @@ void STDMETHODCALLTYPE hkExecuteCommandLists(
     UINT NumCommandLists,
     ID3D12CommandList* const* ppCommandLists) {
 
-    if (!g_queueCaptured.load(std::memory_order_acquire) && !g_shuttingDown.load(std::memory_order_acquire)) {
+    // Once captured this is a pure pass-through. The hook is never disabled: MH_DisableHook would restore
+    // the bytes MinHook saw at create time and wipe any detour another mod stacked on top since.
+    if (g_queueCaptured.load(std::memory_order_acquire)) {
+        return g_oExecuteCommandLists(pQueue, NumCommandLists, ppCommandLists);
+    }
+    if (!g_shuttingDown.load(std::memory_order_acquire)) {
         ID3D12Device* expectedDevice = g_deviceRaw.load(std::memory_order_acquire);
         if (expectedDevice && pQueue && pQueue->GetDesc().Type == D3D12_COMMAND_LIST_TYPE_DIRECT) {
             ComPtr<ID3D12Device> queueDevice;
@@ -595,11 +593,7 @@ HRESULT STDMETHODCALLTYPE hkPresent(IDXGISwapChain* pSwapChain, UINT SyncInterva
                 SUCCEEDED(sc3->GetDevice(IID_PPV_ARGS(&dev)))) {
                 g_deviceRaw.store(dev.Get(), std::memory_order_release);
                 if (g_queueCaptured.load(std::memory_order_acquire) && g_commandQueue) {
-                    if (InitializeRenderState(sc3.Get(), dev.Get())) {
-                        if (g_executeCmdListsTarget) {
-                            MH_DisableHook(g_executeCmdListsTarget);
-                        }
-                    }
+                    InitializeRenderState(sc3.Get(), dev.Get());
                 }
             }
         }
@@ -773,19 +767,27 @@ bool ResolveDummyVtableAddresses() {
 
 void Install(HMODULE hModule) {
     g_module = hModule;
-    g_moduleDir = GetModuleDirectory(hModule);
-    g_config = LoadOrCreateConfig(g_moduleDir);
+    // Everything ViceMon writes lives in %LOCALAPPDATA%\ViceSuite\ViceMon; copies beside the .asi are only read, once.
+    const std::filesystem::path moduleDir = GetModuleDirectory(hModule);
+#if VICEMON_ENABLE_WAYPOINTS
+    vicesuite::DataFile(moduleDir, L"ViceMon", L"patterns.ini");
+    vicesuite::DataFile(moduleDir, L"ViceMon", L"waypoints.ini");
+#endif
+    g_dataDir = vicesuite::DataFile(moduleDir, L"ViceMon", L"ViceMon.ini").parent_path();
+    g_config = LoadOrCreateConfig(g_dataDir);
     g_hudMode = g_config.hudMode;
-    GetIniWriteTime(g_moduleDir, g_lastIniWriteTime);
+    GetIniWriteTime(g_dataDir, g_lastIniWriteTime);
     g_lastIniCheckTick = GetTickCount64();
 #if VICEMON_ENABLE_WAYPOINTS
-    g_sceneControl.Initialize(g_moduleDir);
+    g_sceneControl.Initialize(g_dataDir);
 #endif
 
     if (!ResolveDummyVtableAddresses()) {
         return;
     }
 
+    // Create+enable must not interleave with another ViceSuite DLL patching the same prologues.
+    const vicesuite::ScopedLock hookLock(vicesuite::kD3D12HookLock);
     if (MH_Initialize() != MH_OK) {
         return;
     }

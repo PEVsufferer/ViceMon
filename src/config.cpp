@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "config.h"
 
 #include <algorithm>
@@ -160,7 +161,7 @@ void WriteDefaultIni(const std::filesystem::path& iniPath) {
 
     const char* kDefaultIni =
         "; ViceMon.ini - Configuration for ViceMon.asi\n"
-        "; Modifiers: 1 = required, 0 = not required\n"
+        "; Modifiers: 1 = required, 0 = not required. Hotkeys fire only on exactly this modifier set.\n"
         "; Virtual-key codes support hex (0x70 = F1) or decimal values.\n"
         "; HudMode: 0 = Full Outrun Deck, 1 = Stealth Minimal, 2 = Hidden\n"
         "; HudCorner: 0 = Top-Left, 1 = Top-Right, 2 = Bottom-Left, 3 = Bottom-Right\n"
@@ -174,12 +175,12 @@ void WriteDefaultIni(const std::filesystem::path& iniPath) {
         "\n"
         "[ViceMon]\n"
         "RequireCtrl=1\n"
-        "RequireShift=0\n"
+        "RequireShift=1\n"
         "RequireAlt=0\n"
-        "ToggleHudVk=0x70\n"
-        "BenchmarkVk=0x71\n"
-        "ResetVk=0x72\n"
-        "CornerVk=0x73\n"
+        "ToggleHudVk=0x4D\n"
+        "BenchmarkVk=0x42\n"
+        "ResetVk=0x52\n"
+        "CornerVk=0x43\n"
 #if VICEMON_ENABLE_WAYPOINTS
         "SaveWaypointVk=0x74\n"
         "ClearWaypointsVk=0x75\n"
@@ -291,10 +292,10 @@ Config LoadOrCreateConfig(const std::filesystem::path& moduleDir) {
     cfg.requireCtrl = ReadIniBool(path, L"RequireCtrl", cfg.requireCtrl);
     cfg.requireShift = ReadIniBool(path, L"RequireShift", cfg.requireShift);
     cfg.requireAlt = ReadIniBool(path, L"RequireAlt", cfg.requireAlt);
-    cfg.toggleHudVk = ReadIniUInt(path, L"ToggleHudVk", L"0x70");
-    cfg.benchmarkVk = ReadIniUInt(path, L"BenchmarkVk", L"0x71");
-    cfg.resetVk = ReadIniUInt(path, L"ResetVk", L"0x72");
-    cfg.cornerVk = ReadIniUInt(path, L"CornerVk", L"0x73");
+    cfg.toggleHudVk = ReadIniUInt(path, L"ToggleHudVk", L"0x4D");
+    cfg.benchmarkVk = ReadIniUInt(path, L"BenchmarkVk", L"0x42");
+    cfg.resetVk = ReadIniUInt(path, L"ResetVk", L"0x52");
+    cfg.cornerVk = ReadIniUInt(path, L"CornerVk", L"0x43");
 #if VICEMON_ENABLE_WAYPOINTS
     cfg.saveWaypointVk = ReadIniUInt(path, L"SaveWaypointVk", L"0x74");
     cfg.clearWaypointsVk = ReadIniUInt(path, L"ClearWaypointsVk", L"0x75");

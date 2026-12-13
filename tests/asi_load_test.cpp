@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Loads ViceMon.asi the way a loader would: exports, repeat init, VISE entry, clean process exit.
 #include <Windows.h>
 #include <vise.h>
