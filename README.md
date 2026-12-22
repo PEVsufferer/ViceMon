@@ -71,7 +71,7 @@ Press `Ctrl+Shift+B` in game. After a 3-second countdown ViceMon records for the
 
 - **Logs and reports:** written to `%LOCALAPPDATA%\ViceSuite\ViceMon\` (never the game folder). This holds the `_Log.csv`, `_Summary.json`, and `ViceMon_FrameView_Summary.csv` files listed above.
 - **Settings:** `ViceMon.ini` lives in the same folder; an existing copy next to `ViceMon.asi` is copied there once and otherwise only read. If it is missing, defaults are used: HUD mode `0` (Full Outrun), HUD corner `3` (Bottom-Right), HUD opacity `0.85`, benchmark duration `60` seconds, and hotkeys on `Ctrl+Shift+M` / `B` / `R` / `C` (exact modifiers only; read below other mods' input filters, so an open menu never swallows them). The comments inside the file explain each value. HUD mode and corner changes made with hotkeys are saved back to it, and edits to the file are picked up while the game is running.
-- Nothing is written to `%LOCALAPPDATA%` or the registry.
+- Nothing is written to the game folder or the Windows registry.
 
 ## Limits
 
@@ -92,22 +92,17 @@ ctest --test-dir build -C Release --output-on-failure
 
 The plugin is written to `build\Release\ViceMon.asi` and the release zip to `dist\`.
 
-### Verifying a download
+## Security & Verification
 
-Every release includes `SHA256SUMS.txt`. Compare it with:
+- **Offline, single-player only:** `ViceMon.asi` links no networking libraries (`wininet`, `winhttp`, `ws2_32`) and sends nothing over the Internet. Do not use it in online games with anti-cheat software.
+- **Local writes only:** Settings (`ViceMon.ini`) and benchmark captures are written to `%LOCALAPPDATA%\ViceSuite\ViceMon\`.
+- **License & upstream dependencies:** Licensed under **GPL-3.0-or-later** (see [LICENSE](LICENSE)). `MinHook v1.3.4` and `Dear ImGui v1.93.1` are fetched unmodified by CMake `FetchContent`; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- **Verify downloads:** Antivirus tools can flag ASI plugins because they hook functions inside a game. Every release includes `SHA256SUMS.txt` and GitHub build-provenance attestations:
 
 ```powershell
 Get-FileHash .\ViceMon-v<version>-win64.zip -Algorithm SHA256
+gh attestation verify .\ViceMon-v<version>-win64.zip --owner PEVsufferer
 ```
-
-## Transparency & Security
-
-- **No network code:** `ViceMon.asi` links no networking libraries (`wininet`, `winhttp`, `ws2_32`) and sends nothing over the Internet.
-- **Local writes only:** Settings (`ViceMon.ini`) and benchmark captures (`ViceMon\`) are written to `%LOCALAPPDATA%\ViceSuite\ViceMon\`.
-- **Upstream dependencies:** `MinHook v1.3.4` and `Dear ImGui v1.93.1` are fetched unmodified by CMake `FetchContent`. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-- Antivirus tools can flag ASI plugins because they hook functions inside a game. Check the hash, or build it yourself.
-
-Do not use this in online games with anti-cheat. Anti-cheat systems can treat any plugin that hooks the game as a cheat.
 
 ## More DirectX 12 & .asi Tools by PEVsufferer
 

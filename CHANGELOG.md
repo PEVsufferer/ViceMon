@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.2.1 (2026-12-22)
+
+### Changed
+- CI release workflow now attests `dist/SHA256SUMS.txt` alongside the release `.zip` and `.asi` via `actions/attest-build-provenance@v2`.
+- Standardized the **Security & Verification** section in `README.md` (offline single-player design, GPL-3.0-or-later licensing, `SHA256SUMS.txt` and GitHub attestation verification) and fixed the stale `%LOCALAPPDATA%` note under *Where Files Are Saved*.
+- Maintenance release only: zero functional, gameplay, or config-breaking changes.
+
 ## v1.1.0
 
 ### Changed
