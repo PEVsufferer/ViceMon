@@ -121,3 +121,5 @@ gh attestation verify .\ViceMon-v<version>-win64.zip --owner PEVsufferer
 ViceMon is released under the GNU General Public License v3.0. See [LICENSE](LICENSE).
 
 Copyright (C) 2026 PEVsufferer
+
+Free & open source forever — if you'd like to help cover dev costs or buy me a coffee, [Ko-fi](https://ko-fi.com/devsott) is open (totally optional!).
