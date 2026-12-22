@@ -152,7 +152,6 @@ void* g_executeCmdListsTarget = nullptr;
 PresentFn g_oPresent = nullptr;
 ResizeBuffersFn g_oResizeBuffers = nullptr;
 ExecuteCommandListsFn g_oExecuteCommandLists = nullptr;
-std::atomic<bool> g_hooksInstalled{ false };
 std::atomic<bool> g_shuttingDown{ false };
 
 // Queue capture synchronization
@@ -812,18 +811,14 @@ void Install(HMODULE hModule) {
         MH_Uninitialize();
         return;
     }
-
-    g_hooksInstalled.store(true, std::memory_order_release);
 }
 
 void ShutdownForProcessExit() {
     // Called from DLL_PROCESS_DETACH under the loader lock. The module is pinned, so this
-    // only happens at process exit: never wait on GPU fences or release D3D12/ImGui
-    // objects here (the OS reclaims them); just stop the hooks.
+    // only happens at process exit: never wait on GPU fences, release D3D12/ImGui objects,
+    // or call MH_DisableHook (which suspends threads and can deadlock under the loader lock).
+    // Just mark shutting down so hooks pass through cleanly.
     g_shuttingDown.store(true, std::memory_order_release);
-    if (g_hooksInstalled.exchange(false, std::memory_order_acq_rel)) {
-        MH_DisableHook(MH_ALL_HOOKS);
-    }
 }
 
 } // namespace fb::DxgiHook
